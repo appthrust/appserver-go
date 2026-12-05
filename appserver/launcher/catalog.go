@@ -120,6 +120,7 @@ func (c *Catalog) Load(ctx context.Context, subject, bearer string) (Snapshot, e
 			}
 		}
 		entries = append(entries, Entry{
+			InstallationID: installation.ID,
 			DefinitionID: installation.DefinitionID, Name: display.Name, Description: display.Description,
 			Icon: display.Icon, URL: installation.URL, Phase: installation.Phase,
 			Current: installation.DefinitionID == c.self,

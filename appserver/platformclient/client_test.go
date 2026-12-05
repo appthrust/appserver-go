@@ -235,7 +235,7 @@ func TestMalformedAccessIsNotCached(t *testing.T) {
 	client := New(server.URL, "pj-test")
 	for range 2 {
 		access, err := client.Access(t.Context(), "subject", "Bearer token")
-		if err == nil || access != (ProjectAccess{}) {
+		if err == nil || !reflect.DeepEqual(access, ProjectAccess{}) {
 			t.Fatalf("malformed access granted membership: %+v %v", access, err)
 		}
 	}
@@ -261,12 +261,12 @@ func TestNonMemberResponseIsCachedPerSubject(t *testing.T) {
 	client := New(server.URL, "pj-test")
 	for range 2 {
 		access, err := client.Access(t.Context(), "outsider", "Bearer outsider")
-		if err != nil || access != (ProjectAccess{NotMember: true}) {
+		if err != nil || !reflect.DeepEqual(access, ProjectAccess{NotMember: true, Actions: []string{}}) {
 			t.Fatalf("non-member access: %+v %v", access, err)
 		}
 	}
 	access, err := client.Access(t.Context(), "member", "Bearer member")
-	if err != nil || access != (ProjectAccess{Role: "Viewer"}) {
+	if err != nil || !reflect.DeepEqual(access, ProjectAccess{Role: "Viewer", Actions: []string{}}) {
 		t.Fatalf("member access: %+v %v", access, err)
 	}
 	if calls.Load() != 2 {

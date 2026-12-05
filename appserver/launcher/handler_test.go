@@ -148,8 +148,8 @@ func TestHandlerSuccessWireShape(t *testing.T) {
 				switch r.URL.Path {
 				case installationsPath:
 					writeList(w, []platformclient.AppInstallation{
-						{DefinitionID: "portal", Phase: "Ready", URL: "https://custom.example/home", Display: platformclient.AppInstallationDisplay{Icon: "layout-dashboard"}},
-						{DefinitionID: "directory", Dependents: []string{"builder-console"}, Phase: "Degraded", URL: "https://custom.example/people", Display: platformclient.AppInstallationDisplay{Icon: "directory"}},
+						{ID: "installed-portal", DefinitionID: "portal", Phase: "Ready", URL: "https://custom.example/home", Display: platformclient.AppInstallationDisplay{Icon: "layout-dashboard"}},
+						{ID: "installed-directory", DefinitionID: "directory", Dependents: []string{"builder-console"}, Phase: "Degraded", URL: "https://custom.example/people", Display: platformclient.AppInstallationDisplay{Icon: "directory"}},
 					})
 				case definitionsPath:
 					writeList(w, []platformclient.ApplicationStackDefinition{
@@ -174,7 +174,7 @@ func TestHandlerSuccessWireShape(t *testing.T) {
 				if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "no-store" || response.Header().Get("Content-Type") != "application/json" {
 					t.Fatalf("response = %d %s, headers = %v", response.Code, response.Body.String(), response.Header())
 				}
-				wantJSON := `{"project":{"id":"pj-test","name":"開発チーム"},"entries":[{"definitionId":"directory","name":"Directory","description":"People","icon":"directory","url":"https://custom.example/people","phase":"Degraded","current":false},{"definitionId":"portal","name":"Home","description":"Every installed app","icon":"layout-dashboard","url":"https://custom.example/home","phase":"Ready","current":true}]}`
+				wantJSON := `{"project":{"id":"pj-test","name":"開発チーム"},"entries":[{"installationId":"installed-directory","definitionId":"directory","name":"Directory","description":"People","icon":"directory","url":"https://custom.example/people","phase":"Degraded","current":false},{"installationId":"installed-portal","definitionId":"portal","name":"Home","description":"Every installed app","icon":"layout-dashboard","url":"https://custom.example/home","phase":"Ready","current":true}]}`
 				if empty {
 					wantJSON = `{"project":{"id":"pj-test","name":"開発チーム"},"entries":[]}`
 				}
