@@ -96,3 +96,21 @@ Go module versions come from Git tags, not a version field in `go.mod`.
 After integration and CI, publish a `v0.8.0` tag and update consuming apps'
 `go.mod`/`go.sum` to that tag. The repository's `ci.yml` tests pushes and pull
 requests; it does not create release tags automatically.
+
+## Additive Project actions and installation identity
+
+`platformclient.ProjectAccess.Actions` exposes `actions` from the existing
+Project access response, without deriving permissions from role names. It is
+an empty slice for non-members (including HTTP 401/403/404), and shares the
+60-second subject cache with membership and roles. Returned slices are
+caller-owned. Existing role fields and flags keep their meaning. There is no
+new Platform API requirement; an omitted `actions` field yields an empty slice.
+Adding a slice makes `ProjectAccess` non-comparable in Go; compare its fields
+or use a deep comparison rather than `==`.
+
+`launcher.Entry.InstallationID` (`installationId` in JSON) copies the
+installation read model's `id`, independently of its catalog `definitionId`.
+Consumers can use it for per-installation history without deriving identities.
+
+Design history: Nexus
+`50-projects/appthrust/features/user-entrance/` (2026-12-05).

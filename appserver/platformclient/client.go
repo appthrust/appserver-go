@@ -26,10 +26,14 @@ type Roles struct {
 // Role is the caller's primary role for display and coarse gating: the
 // strongest built-in role held (Admin, Editor, Viewer), otherwise the first
 // role reported. It is empty only when the caller holds no role.
+//
+// Actions copies the effective Project actions reported by the Platform. It is
+// empty for non-members and is independent of the legacy role-derived flags.
 type ProjectAccess struct {
 	Roles
 	Role      string
 	NotMember bool
+	Actions   []string
 }
 
 func primaryRole(roles []string) string {
@@ -127,11 +131,13 @@ func (c *Client) Access(ctx context.Context, subject, bearer string) (ProjectAcc
 	entry, found := c.cache[subject]
 	c.mu.Unlock()
 	if found && time.Now().Before(entry.expires) {
+		entry.access.Actions = slices.Clone(entry.access.Actions)
 		return entry.access, nil
 	}
 	var project struct {
-		Member bool     `json:"member"`
-		Roles  []string `json:"roles"`
+		Member  bool     `json:"member"`
+		Roles   []string `json:"roles"`
+		Actions []string `json:"actions"`
 	}
 	if err := c.get(ctx, bearer, "/api/v1/projects/"+url.PathEscape(c.ProjectID)+"/access", &project); err != nil {
 		var responseError *HTTPError
@@ -139,11 +145,15 @@ func (c *Client) Access(ctx context.Context, subject, bearer string) (ProjectAcc
 			(responseError.StatusCode != http.StatusUnauthorized && responseError.StatusCode != http.StatusForbidden && responseError.StatusCode != http.StatusNotFound) {
 			return ProjectAccess{}, err
 		}
-		access := ProjectAccess{NotMember: true}
+		access := ProjectAccess{NotMember: true, Actions: []string{}}
 		c.cacheAccess(subject, access)
 		return access, nil
 	}
 	admin := slices.Contains(project.Roles, "Admin")
+	actions := project.Actions
+	if !project.Member || actions == nil {
+		actions = []string{}
+	}
 	access := ProjectAccess{
 		Roles: Roles{
 			IsConsoleAdmin: admin,
@@ -151,12 +161,14 @@ func (c *Client) Access(ctx context.Context, subject, bearer string) (ProjectAcc
 		},
 		Role:      primaryRole(project.Roles),
 		NotMember: !project.Member,
+		Actions:   actions,
 	}
 	c.cacheAccess(subject, access)
 	return access, nil
 }
 
 func (c *Client) cacheAccess(subject string, access ProjectAccess) {
+	access.Actions = slices.Clone(access.Actions)
 	c.mu.Lock()
 	now := time.Now()
 	for key, cached := range c.cache {

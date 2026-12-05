@@ -32,7 +32,7 @@ func writeProject(w http.ResponseWriter, name string) {
 
 func TestCatalogJoinCurrentAndSort(t *testing.T) {
 	installations := []platformclient.AppInstallation{
-		{ID: "tool-builder", DefinitionID: "tool-builder", Phase: "UpdateAvailable", URL: "https://custom.example/tools", Display: platformclient.AppInstallationDisplay{Icon: "wrench"}},
+		{ID: "installed-builder", DefinitionID: "tool-builder", Phase: "UpdateAvailable", URL: "https://custom.example/tools", Display: platformclient.AppInstallationDisplay{Icon: "wrench"}},
 		{ID: "missing", DefinitionID: "missing", Phase: "Degraded", URL: ""},
 		{ID: "knowledge", DefinitionID: "knowledge", Phase: "Pending", URL: "https://custom.example/knowledge", Display: platformclient.AppInstallationDisplay{Icon: "book"}},
 		{ID: "portal", DefinitionID: "portal", Phase: "Ready", URL: "https://custom.example/home", Display: platformclient.AppInstallationDisplay{Name: "Home", Description: "Every installed app", Icon: "layout-dashboard"}},
@@ -72,11 +72,11 @@ func TestCatalogJoinCurrentAndSort(t *testing.T) {
 			catalog := NewCatalog(platformclient.New(server.URL, "pj-test"), self)
 			snapshot, err := catalog.Load(context.Background(), "viewer", "bearer viewer")
 			want := []Entry{
-				{DefinitionID: "directory", Name: "Directory", Description: "People", Icon: "directory", URL: "https://custom.example/people", Phase: "Degraded", Current: self == "directory", Category: "collaborate"},
-				{DefinitionID: "portal", Name: "Home", Description: "Every installed app", Icon: "layout-dashboard", URL: "https://custom.example/home", Phase: "Ready", Current: self == "portal", Locales: map[string]EntryLocale{"ja": {Title: "ホーム", Tagline: "インストール済みのアプリ"}}},
-				{DefinitionID: "knowledge", Name: "Shared", Description: "Knowledge", Icon: "book", URL: "https://custom.example/knowledge", Phase: "Pending"},
-				{DefinitionID: "tool-builder", Name: "Shared", Description: "Tools", Icon: "wrench", URL: "https://custom.example/tools", Phase: "UpdateAvailable"},
-				{DefinitionID: "missing", Name: "missing", Phase: "Degraded"},
+				{InstallationID: "directory", DefinitionID: "directory", Name: "Directory", Description: "People", Icon: "directory", URL: "https://custom.example/people", Phase: "Degraded", Current: self == "directory", Category: "collaborate"},
+				{InstallationID: "portal", DefinitionID: "portal", Name: "Home", Description: "Every installed app", Icon: "layout-dashboard", URL: "https://custom.example/home", Phase: "Ready", Current: self == "portal", Locales: map[string]EntryLocale{"ja": {Title: "ホーム", Tagline: "インストール済みのアプリ"}}},
+				{InstallationID: "knowledge", DefinitionID: "knowledge", Name: "Shared", Description: "Knowledge", Icon: "book", URL: "https://custom.example/knowledge", Phase: "Pending"},
+				{InstallationID: "installed-builder", DefinitionID: "tool-builder", Name: "Shared", Description: "Tools", Icon: "wrench", URL: "https://custom.example/tools", Phase: "UpdateAvailable"},
+				{InstallationID: "missing", DefinitionID: "missing", Name: "missing", Phase: "Degraded"},
 			}
 			if err != nil || snapshot.Project != (Project{ID: "pj-test", Name: "開発チーム"}) || !reflect.DeepEqual(snapshot.Entries, want) {
 				t.Fatalf("snapshot = %#v, %v; want project and entries %#v", snapshot, err, want)
