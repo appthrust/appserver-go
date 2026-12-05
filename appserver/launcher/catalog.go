@@ -27,6 +27,7 @@ type Entry struct {
 	URL            string                 `json:"url"`
 	Phase          string                 `json:"phase"`
 	Current        bool                   `json:"current"`
+	Home           bool                   `json:"home,omitempty"`
 	Locales        map[string]EntryLocale `json:"locales,omitempty"`
 	// Category is the catalog's category id for the app's definition (for
 	// example "collaborate"); empty when the catalog does not carry one.
@@ -44,9 +45,16 @@ type Project struct {
 	Name string `json:"name"`
 }
 
+// Home carries the Platform's home state without making a local selection.
+type Home struct {
+	State string `json:"state"`
+}
+
 // Snapshot is the Project identity and its installed app read-model join.
+// Home is absent when the Platform home read is unavailable.
 type Snapshot struct {
 	Project Project `json:"project"`
+	Home    *Home   `json:"home,omitempty"`
 	Entries []Entry `json:"entries"`
 }
 
@@ -69,17 +77,28 @@ func NewCatalog(platform *platformclient.Client, self string) *Catalog {
 }
 
 // Load returns the Project and every installed app; URLs are copied from the read model.
-// Returned entries are owned by the caller and may be modified without changing the cache.
+// Returned snapshots are owned by the caller and may be modified without changing the cache.
 func (c *Catalog) Load(ctx context.Context, subject, bearer string) (Snapshot, error) {
 	c.mu.Lock()
 	cached, found := c.cache[subject]
 	if found && c.now().Before(cached.expires) {
-		snapshot := cached.snapshot
-		snapshot.Entries = cloneEntries(snapshot.Entries)
+		snapshot := cloneSnapshot(cached.snapshot)
 		c.mu.Unlock()
 		return snapshot, nil
 	}
 	c.mu.Unlock()
+
+	// The optional home read overlaps the required reads, with the same HTTP
+	// timeout. Cancel it if a required read fails; it never holds the cache lock.
+	homeCtx, cancelHome := context.WithCancel(ctx)
+	defer cancelHome()
+	var home platformclient.ProjectHome
+	var homeErr error
+	homeDone := make(chan struct{})
+	go func() {
+		defer close(homeDone)
+		home, homeErr = c.platform.ProjectHome(homeCtx, bearer)
+	}()
 
 	project, err := c.platform.Project(ctx, bearer)
 	if err != nil {
@@ -96,6 +115,7 @@ func (c *Catalog) Load(ctx context.Context, subject, bearer string) (Snapshot, e
 	if err != nil {
 		return Snapshot{}, classifyError(err)
 	}
+	<-homeDone
 	byID := make(map[string]platformclient.ApplicationStackDefinition, len(definitions))
 	for _, definition := range definitions {
 		byID[definition.ID] = definition
@@ -125,6 +145,7 @@ func (c *Catalog) Load(ctx context.Context, subject, bearer string) (Snapshot, e
 			DefinitionID:   installation.DefinitionID, Name: display.Name, Description: display.Description,
 			Icon: display.Icon, URL: installation.URL, Phase: installation.Phase,
 			Current: installation.DefinitionID == c.self,
+			Home:    homeErr == nil && home.State == "Resolved" && home.Installation != nil && installation.ID == home.Installation.ID,
 			Locales: locales, Category: definition.Category,
 		})
 	}
@@ -136,6 +157,9 @@ func (c *Catalog) Load(ctx context.Context, subject, bearer string) (Snapshot, e
 	})
 
 	snapshot := Snapshot{Project: Project{ID: project.ID, Name: project.Name}, Entries: entries}
+	if homeErr == nil {
+		snapshot.Home = &Home{State: home.State}
+	}
 	c.mu.Lock()
 	if _, found := c.cache[subject]; !found && len(c.cache) >= maxSubjects {
 		var oldestSubject string
@@ -148,19 +172,23 @@ func (c *Catalog) Load(ctx context.Context, subject, bearer string) (Snapshot, e
 		delete(c.cache, oldestSubject)
 	}
 	c.cache[subject] = cachedSnapshot{
-		snapshot: Snapshot{Project: snapshot.Project, Entries: cloneEntries(entries)},
+		snapshot: cloneSnapshot(snapshot),
 		expires:  c.now().Add(cacheTTL),
 	}
 	c.mu.Unlock()
 	return snapshot, nil
 }
 
-func cloneEntries(entries []Entry) []Entry {
-	entries = slices.Clone(entries)
-	for i := range entries {
-		entries[i].Locales = maps.Clone(entries[i].Locales)
+func cloneSnapshot(snapshot Snapshot) Snapshot {
+	snapshot.Entries = slices.Clone(snapshot.Entries)
+	for i := range snapshot.Entries {
+		snapshot.Entries[i].Locales = maps.Clone(snapshot.Entries[i].Locales)
 	}
-	return entries
+	if snapshot.Home != nil {
+		home := *snapshot.Home
+		snapshot.Home = &home
+	}
+	return snapshot
 }
 
 // Invalidate removes a subject's cached snapshot.

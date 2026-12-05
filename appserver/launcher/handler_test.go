@@ -141,6 +141,10 @@ func TestHandlerSuccessWireShape(t *testing.T) {
 					writeProject(w, "開発チーム")
 					return
 				}
+				if r.URL.Path == homePath {
+					http.NotFound(w, r)
+					return
+				}
 				if empty {
 					writeList(w, []any{})
 					return
@@ -189,7 +193,7 @@ func TestHandlerSuccessWireShape(t *testing.T) {
 					t.Fatalf("wire shape = %s; want %s", response.Body.String(), wantJSON)
 				}
 			}
-			if calls.Load() != 6 {
+			if calls.Load() != 8 {
 				t.Fatalf("handler did not scope catalog calls by authenticated subject: %d calls", calls.Load())
 			}
 		})

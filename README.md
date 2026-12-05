@@ -118,6 +118,48 @@ uses; do not use them as substitutes for app permissions.
 Update the Platform API before adopting this SDK version on an older estate.
 This change adds no display-name API or `RequireUser` helper.
 
+## Installed app launcher
+
+`appserver/launcher.NewHandler` serves `GET /launcher` with the Project identity
+and installed app entries. Platforms serving
+`GET /api/v1/projects/{projectId}/home` also supply the authoritative Home marker:
+
+```json
+{
+  "project": {"id": "pj-x", "name": "X"},
+  "home": {"state": "Resolved"},
+  "entries": [
+    {
+      "installationId": "installed-home",
+      "definitionId": "intranet-portal",
+      "name": "Home",
+      "description": "",
+      "icon": "",
+      "url": "https://apps.example/home",
+      "phase": "Ready",
+      "current": false,
+      "home": true
+    }
+  ]
+}
+```
+
+`home.state` preserves the Platform state verbatim. Only `Resolved` marks the
+entry whose `installationId` equals the resolved installation's `id`.
+`NoProvider`, `MultipleProviders`, unknown states, and a resolved installation
+absent from the list mark no entry. Unmarked entries omit `home`; they never
+send `home: false`.
+
+If the Platform has no `/home` route (HTTP 404), or that read fails, the response
+omits `home` at both levels and still serves the entry list. The home read runs
+alongside the other reads with the Platform client's 10-second timeout; it
+shares the catalog's 60-second per-subject snapshot cache.
+
+Readers must use only `entries[].home: true` when response-level `home` is
+present, even when none is marked. When it is absent, readers retain the
+legacy `intranet-portal` / `portal` definition-id rule. This fallback supports
+independently released app servers and older Platforms.
+
 ## HTTP request logs
 
 Wrap the outermost handler once with `appserver/requestlog`:

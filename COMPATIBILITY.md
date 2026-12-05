@@ -114,3 +114,22 @@ Consumers can use it for per-installation history without deriving identities.
 
 Design history: Nexus
 `50-projects/appthrust/features/user-entrance/` (2026-12-05).
+
+## Additive launcher Home marker
+
+The authoritative marker requires a Platform that serves
+`GET /api/v1/projects/{projectId}/home`. `platformclient.Client.ProjectHome`
+reads the unwrapped response and preserves non-200 statuses as `HTTPError`,
+including 404 for an unavailable route.
+
+`GET /launcher` adds optional response-level `home: {"state": "Resolved"}` and
+optional entry-level `home: true`. Only the resolved installation id can mark
+an entry. `NoProvider`, `MultipleProviders`, unknown states, and an unmatched
+resolved installation id mark none; unknown states are passed through verbatim.
+Unmarked entries omit `home` rather than sending `false`.
+
+HTTP 404 and all other home-read failures omit `home` at both levels without
+failing the entry list. There is no new minimum Platform requirement for
+listing apps. Readers use the authoritative entry marker whenever response-level
+`home` is present; only its absence permits the legacy `intranet-portal` / `portal`
+definition-id fallback for independently released apps and older Platforms.

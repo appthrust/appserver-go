@@ -538,6 +538,9 @@ func TestReadModelsDoNotFollowRedirects(t *testing.T) {
 	if _, err := client.Project(context.Background(), "Bearer secret"); err == nil {
 		t.Fatal("project redirect was accepted")
 	}
+	if _, err := client.ProjectHome(context.Background(), "Bearer secret"); err == nil {
+		t.Fatal("project home redirect was accepted")
+	}
 	if _, err := client.AppInstallations(context.Background(), "Bearer secret"); err == nil {
 		t.Fatal("app installations redirect was accepted")
 	}
