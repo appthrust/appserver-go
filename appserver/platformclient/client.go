@@ -126,6 +126,31 @@ func (c *Client) Project(ctx context.Context, bearer string) (Project, error) {
 	return project, nil
 }
 
+// ProjectHome is the Platform's authoritative decision about the Project's entrance.
+// State is preserved verbatim, including states added by newer Platforms.
+type ProjectHome struct {
+	State        string                   `json:"state"`
+	Installation *ProjectHomeInstallation `json:"installation,omitempty"`
+}
+
+// ProjectHomeInstallation identifies the resolved home and its public display fields.
+type ProjectHomeInstallation struct {
+	ID           string `json:"id"`
+	DefinitionID string `json:"definitionId"`
+	DisplayName  string `json:"displayName"`
+	URL          string `json:"url"`
+}
+
+// ProjectHome reads the Project's home decision as the bearer's user.
+// A Platform without the route returns an HTTPError with status 404.
+func (c *Client) ProjectHome(ctx context.Context, bearer string) (ProjectHome, error) {
+	var home ProjectHome
+	if err := c.get(ctx, bearer, "/api/v1/projects/"+url.PathEscape(c.ProjectID)+"/home", &home); err != nil {
+		return ProjectHome{}, err
+	}
+	return home, nil
+}
+
 func (c *Client) Access(ctx context.Context, subject, bearer string) (ProjectAccess, error) {
 	c.mu.Lock()
 	entry, found := c.cache[subject]

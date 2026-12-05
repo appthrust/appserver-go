@@ -18,6 +18,7 @@ import (
 
 const (
 	projectPath       = "/api/v1/projects/pj-test"
+	homePath          = "/api/v1/projects/pj-test/home"
 	installationsPath = "/api/v1/projects/pj-test/app-installations"
 	definitionsPath   = "/api/v1/application-stack-definitions"
 )
@@ -63,6 +64,8 @@ func TestCatalogJoinCurrentAndSort(t *testing.T) {
 					writeList(w, installations)
 				case definitionsPath:
 					writeList(w, definitions)
+				case homePath:
+					http.NotFound(w, r)
 				default:
 					t.Errorf("unexpected endpoint %s", r.URL.Path)
 					http.NotFound(w, r)
@@ -104,8 +107,20 @@ func TestCatalogJoinCurrentAndSort(t *testing.T) {
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			if !reflect.DeepEqual(paths, []string{projectPath, installationsPath, definitionsPath}) {
-				t.Fatalf("request order = %v", paths)
+			var requiredPaths []string
+			var homeCalls int
+			for _, path := range paths {
+				if path == homePath {
+					homeCalls++
+				} else {
+					requiredPaths = append(requiredPaths, path)
+				}
+			}
+			if !reflect.DeepEqual(requiredPaths, []string{projectPath, installationsPath, definitionsPath}) {
+				t.Fatalf("required request order = %v", requiredPaths)
+			}
+			if homeCalls != 1 {
+				t.Fatalf("home requests = %d; want 1", homeCalls)
 			}
 		})
 	}
@@ -123,6 +138,10 @@ func TestCatalogSubjectCacheAndInvalidation(t *testing.T) {
 			writeList(w, []platformclient.AppInstallation{{DefinitionID: r.Header.Get("Authorization"), Phase: "Ready"}})
 			return
 		}
+		if r.URL.Path == homePath {
+			_ = json.NewEncoder(w).Encode(platformclient.ProjectHome{State: "NoProvider"})
+			return
+		}
 		writeList(w, []platformclient.ApplicationStackDefinition{{
 			ID:      r.Header.Get("Authorization"),
 			Locales: map[string]platformclient.DefinitionLocale{"ja": {Title: "アプリ", Tagline: "説明"}},
@@ -136,10 +155,10 @@ func TestCatalogSubjectCacheAndInvalidation(t *testing.T) {
 		want    string
 		calls   int32
 	}{
-		{"A", "Bearer A", "Bearer A", 3},
-		{"B", "Bearer B", "Bearer B", 6},
-		{"A", "Bearer refreshed-A", "Bearer A", 6},
-		{"B", "Bearer refreshed-B", "Bearer B", 6},
+		{"A", "Bearer A", "Bearer A", 4},
+		{"B", "Bearer B", "Bearer B", 8},
+		{"A", "Bearer refreshed-A", "Bearer A", 8},
+		{"B", "Bearer refreshed-B", "Bearer B", 8},
 	} {
 		snapshot, err := catalog.Load(context.Background(), tc.subject, tc.bearer)
 		if err != nil || len(snapshot.Entries) != 1 || snapshot.Entries[0].DefinitionID != tc.want ||
@@ -149,9 +168,13 @@ func TestCatalogSubjectCacheAndInvalidation(t *testing.T) {
 		if got := snapshot.Entries[0].Locales["ja"]; len(snapshot.Entries[0].Locales) != 1 || got != (EntryLocale{Title: "アプリ", Tagline: "説明"}) {
 			t.Fatalf("subject %s: localized copy = %#v", tc.subject, got)
 		}
+		if snapshot.Home == nil || snapshot.Home.State != "NoProvider" {
+			t.Fatalf("subject %s: home = %#v", tc.subject, snapshot.Home)
+		}
 		// Both cache hits and misses must return caller-owned snapshots.
 		snapshot.Entries[0].DefinitionID = "caller mutation"
 		snapshot.Project.Name = "caller mutation"
+		snapshot.Home.State = "caller mutation"
 		snapshot.Entries[0].Locales["ja"] = EntryLocale{Title: "caller mutation"}
 		delete(snapshot.Entries[0].Locales, "ja")
 		snapshot.Entries[0].Locales["en"] = EntryLocale{Title: "caller addition"}
@@ -160,12 +183,12 @@ func TestCatalogSubjectCacheAndInvalidation(t *testing.T) {
 	catalog.Invalidate("A")
 	snapshot, err := catalog.Load(context.Background(), "A", "Bearer refreshed-A")
 	if err != nil || len(snapshot.Entries) != 1 || snapshot.Entries[0].DefinitionID != "Bearer refreshed-A" ||
-		snapshot.Project.Name != "Bearer refreshed-A" || calls.Load() != 9 {
+		snapshot.Project.Name != "Bearer refreshed-A" || calls.Load() != 12 {
 		t.Fatalf("invalidate A: snapshot = %#v, %v, calls = %d", snapshot, err, calls.Load())
 	}
 	snapshot, err = catalog.Load(context.Background(), "B", "Bearer refreshed-B")
 	if err != nil || len(snapshot.Entries) != 1 || snapshot.Entries[0].DefinitionID != "Bearer B" ||
-		snapshot.Project.Name != "Bearer B" || calls.Load() != 9 {
+		snapshot.Project.Name != "Bearer B" || calls.Load() != 12 {
 		t.Fatalf("invalidate A affected B: snapshot = %#v, %v, calls = %d", snapshot, err, calls.Load())
 	}
 }
@@ -174,10 +197,11 @@ func TestCatalogTTLAndEmptyCache(t *testing.T) {
 	for _, empty := range []bool{false, true} {
 		t.Run(fmt.Sprintf("empty=%t", empty), func(t *testing.T) {
 			var calls atomic.Int32
+			var projectCalls atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				if r.URL.Path == projectPath {
-					writeProject(w, fmt.Sprintf("Project %d", calls.Load()))
+					writeProject(w, fmt.Sprintf("Project %d", projectCalls.Add(1)))
 					return
 				}
 				if r.URL.Path == installationsPath && !empty {
@@ -195,16 +219,16 @@ func TestCatalogTTLAndEmptyCache(t *testing.T) {
 				elapsed time.Duration
 				calls   int32
 			}{
-				{0, 3},
-				{60*time.Second - time.Nanosecond, 3},
-				{60 * time.Second, 6},
-				{120*time.Second - time.Nanosecond, 6},
-				{120 * time.Second, 9},
+				{0, 4},
+				{60*time.Second - time.Nanosecond, 4},
+				{60 * time.Second, 8},
+				{120*time.Second - time.Nanosecond, 8},
+				{120 * time.Second, 12},
 			} {
 				now = start.Add(tc.elapsed)
 				snapshot, err := catalog.Load(context.Background(), "viewer", "Bearer token")
 				if err != nil || snapshot.Entries == nil || (len(snapshot.Entries) == 0) != empty ||
-					snapshot.Project.Name != fmt.Sprintf("Project %d", tc.calls-2) || calls.Load() != tc.calls {
+					snapshot.Project.Name != fmt.Sprintf("Project %d", tc.calls/4) || calls.Load() != tc.calls {
 					t.Fatalf("at %s: snapshot = %#v, %v, calls = %d; want %d calls", tc.elapsed, snapshot, err, calls.Load(), tc.calls)
 				}
 			}
@@ -254,7 +278,7 @@ func TestCatalogEvictsOldestExpiryAt1024Subjects(t *testing.T) {
 		load(fmt.Sprintf("subject-%04d", i))
 		now = now.Add(time.Millisecond)
 	}
-	if len(catalog.cache) != 1024 || calls.Load() != 3072 {
+	if len(catalog.cache) != 1024 || calls.Load() != 4096 {
 		t.Fatalf("cache capacity = %d, calls = %d", len(catalog.cache), calls.Load())
 	}
 	// A cache hit does not renew expiry or turn eviction into LRU.
@@ -264,11 +288,11 @@ func TestCatalogEvictsOldestExpiryAt1024Subjects(t *testing.T) {
 		t.Fatalf("oldest expiry not evicted; size = %d, oldest present = %t", len(catalog.cache), found)
 	}
 	load("subject-0001")
-	if calls.Load() != 3075 {
+	if calls.Load() != 4100 {
 		t.Fatalf("non-oldest subject was evicted or oldest cache hit missed: %d calls", calls.Load())
 	}
 	load("subject-0000")
-	if calls.Load() != 3078 || len(catalog.cache) != 1024 {
+	if calls.Load() != 4104 || len(catalog.cache) != 1024 {
 		t.Fatalf("evicted subject did not reload within capacity: %d calls, %d subjects", calls.Load(), len(catalog.cache))
 	}
 }
