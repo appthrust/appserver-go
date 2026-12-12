@@ -11,6 +11,7 @@ are released in this repository before platform or app consumers update.
 | v0.6 | 0.0.0-dev (platform main 2026-11-13, ADR-0082 user-token exchange, source 791a7f4d4c) |
 | v0.7 | Same as v0.6; request logging requires no platform change |
 | v0.8 | Platform API containing appthrust/platform#7087 (source c372f9232b4beba3813289f95d2c69d5f6e704d4), signed principal and group grants |
+| v0.11 | Action-based `Roles.CanCreateApps` requires Platform main `ce2e4498d271` (2026-12-11) or later. On older Platforms, only Project members with the built-in `Admin` or `Editor` role can create apps. |
 
 The v0.1 packages are `accesskey`, `apphealth`, `aigatewaydiscovery`, and
 `appserver/<package>`. v0.2 adds `aipolicy`, the dependency-free AI policy
@@ -103,8 +104,7 @@ requests; it does not create release tags automatically.
 Project access response, without deriving permissions from role names. It is
 an empty slice for non-members (including HTTP 401/403/404), and shares the
 60-second subject cache with membership and roles. Returned slices are
-caller-owned. Existing role fields and flags keep their meaning. There is no
-new Platform API requirement; an omitted `actions` field yields an empty slice.
+caller-owned. An omitted `actions` field yields an empty slice.
 Adding a slice makes `ProjectAccess` non-comparable in Go; compare its fields
 or use a deep comparison rather than `==`.
 
@@ -133,3 +133,12 @@ failing the entry list. There is no new minimum Platform requirement for
 listing apps. Readers use the authoritative entry marker whenever response-level
 `home` is present; only its absence permits the legacy `intranet-portal` / `portal`
 definition-id fallback for independently released apps and older Platforms.
+
+## v0.11: Application creation by Project action
+
+`platformclient.Roles.CanCreateApps` is true for Project members whose effective
+actions include `application.create`, including members with custom roles.
+`Admin` and `Editor` also qualify when the action is absent: these roles imply
+it on newer Platforms, but older Platforms never report it. The SDK does not
+infer the action from other actions or add it to `ProjectAccess.Actions`.
+`IsConsoleAdmin` and `ProjectAccess.Role` are unchanged.
