@@ -79,7 +79,7 @@ func TestRolesBearerCacheAndExpiry(t *testing.T) {
 			t.Errorf("unexpected access request: %s %s", r.Method, r.URL.Path)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"projectId": "pj-test", "member": true, "roles": roles.Load().([]string), "actions": []string{}, "platformRoles": []string{"PlatformAdmin"},
+			"projectId": "pj-test", "member": true, "roles": roles.Load().([]string), "actions": []string{"project.read"}, "platformRoles": []string{"PlatformAdmin"},
 		})
 	}))
 	defer server.Close()

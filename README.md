@@ -115,6 +115,11 @@ preserve the shared JSON error envelope and retry hints. `platformclient.Roles`,
 `ProjectAccess.Role`, and `Principal.Groups` remain available for their existing
 uses; do not use them as substitutes for app permissions.
 
+For Project members, `platformclient.Roles.CanCreateApps` honors the effective
+`application.create` action, including grants through custom roles. The built-in
+`Admin` and `Editor` roles still qualify even when an older Platform omits the
+action. Only `Admin` grants `IsConsoleAdmin`.
+
 Update the Platform API before adopting this SDK version on an older estate.
 This change adds no display-name API or `RequireUser` helper.
 

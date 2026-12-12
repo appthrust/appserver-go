@@ -14,21 +14,24 @@ import (
 	"time"
 )
 
+// Roles reports console permissions for the caller. Only the built-in Admin
+// role grants IsConsoleAdmin. Project members can create apps with the effective
+// application.create action, or with Admin or Editor for older Platforms that
+// do not report the action.
 type Roles struct {
 	IsConsoleAdmin bool `json:"isConsoleAdmin"`
 	CanCreateApps  bool `json:"canCreateApps"`
 }
 
-// ProjectAccess is the caller's standing in the app's Project, derived from
-// the Project roles the Platform reports. The built-in Admin and Editor grant
-// the flags; custom roles grant neither.
+// ProjectAccess is the caller's standing in the app's Project as reported by
+// the Platform.
 //
 // Role is the caller's primary role for display and coarse gating: the
 // strongest built-in role held (Admin, Editor, Viewer), otherwise the first
 // role reported. It is empty only when the caller holds no role.
 //
 // Actions copies the effective Project actions reported by the Platform. It is
-// empty for non-members and is independent of the legacy role-derived flags.
+// empty for non-members and never inferred from role names.
 type ProjectAccess struct {
 	Roles
 	Role      string
@@ -182,7 +185,7 @@ func (c *Client) Access(ctx context.Context, subject, bearer string) (ProjectAcc
 	access := ProjectAccess{
 		Roles: Roles{
 			IsConsoleAdmin: admin,
-			CanCreateApps:  admin || slices.Contains(project.Roles, "Editor"),
+			CanCreateApps:  project.Member && (admin || slices.Contains(project.Roles, "Editor") || slices.Contains(actions, "application.create")),
 		},
 		Role:      primaryRole(project.Roles),
 		NotMember: !project.Member,
